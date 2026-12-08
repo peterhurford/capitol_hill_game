@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Capitol Hill: The Markup is a browser-based top-down (WASD) narrative game about policy advocacy in the US Congress. The player works for the American AI Policy Center (AAPC) navigating relationships and coalition dynamics to influence a committee vote on the Frontier AI Safety Act. Pure vanilla JS/HTML/CSS with no build process or dependencies.
+Capitol Hill: The Markup is a browser-based storyboard narrative game (click through dialogue, pick choice buttons) about policy advocacy in the US Congress. The player works for the American AI Policy Center (AAPC) navigating relationships and coalition dynamics to influence a committee vote on the Frontier AI Safety Act. Pure vanilla JS/HTML/CSS with no build process or dependencies.
 
 ## Running and Testing
 
-- **Play the game:** Open `index.html` in a browser. WASD/arrows walk, E/Space/Enter interact; in dialogue those keys or Right/Down advance; at button choices W/S/A/D or arrows move the highlight and E (or 1-9) picks
+- **Play the game:** Open `index.html` in a browser. Click, Space/Enter or Right/Down advance dialogue; choices are buttons (click, or arrows to move the highlight and Space/Enter or 1-9 to pick). There is no walking and no timer
 - **Run tests:** Open `tests.html` in a browser (auto-runs on load, click "Run Tests" to re-run)
 - **No build step, no npm, no package manager** — everything runs directly in the browser
 
@@ -22,15 +22,13 @@ Five JS modules loaded via `<script>` tags (order matters):
 
 3. **`js/scene.js`** — `SceneManager` class. Loads scenes by ID from `STORY`, processes conditional dialogue, handles scene transitions with fades, manages day progression (Mon-Wed, 3 days), filters choices by `conditionalOnly`, and routes through the `routeScene()` system. Auto-saves after each scene load.
 
-4. **`js/overworld.js`** — `Overworld` class plus room data. Canvas top-down rooms (`OVERWORLD_ROOMS`, one per background via `BACKGROUND_TO_ROOM`), the player sprite, collision, and E-to-interact. `getWalkPlan(sceneId, scene)` is pure and picks the walk target: `OVERWORLD_WALKS[sceneId]` if listed (`'Name'` or `'obj:furnitureId'`), else the first on-stage speaker, else the room's first furniture with an `id`.
+4. **`js/stage.js`** — `Stage` class plus room data. The illustrated backdrop: canvas top-down rooms (`STAGE_ROOMS`, one per background via `BACKGROUND_TO_ROOM`) with the scene's cast and the player's sprite placed in them. It takes no input. `getStagePlan(sceneId, scene, flags, priorCast)` is pure and returns the room, cast and player position; the player stands at `SCENE_MARKS[sceneId]` if listed (`'Name'` = beside that character, `'obj:furnitureId'` = that furniture's `mark`), else beside the first on-stage speaker, else at the room's first furniture `mark`.
 
-5. **`js/main.js`** — `Game` class. Entry point. Manages menu/game screen toggling, save/load via localStorage (key: `"capitol_save"`), and routes keys between overworld, dialogue and choices.
+5. **`js/main.js`** — `Game` class. Entry point. Manages menu/game screen toggling, save/load via localStorage (key: `"capitol_save"`), and routes keys between dialogue and choices.
 
-**Data flow:** `Game` → `SceneManager` → `Overworld` + `DialogueEngine`, with `STORY` object as the shared data source.
+**Data flow:** `Game` → `SceneManager` → `Stage` + `DialogueEngine`, with `STORY` object as the shared data source.
 
-**Overworld flow:** whenever a scene's `location` string or staged room differs from the previous scene's, `SceneManager.transitionToScene` hands the player to the overworld: the scene's leading Narrator lines play on entry, then the player walks, and the rest of the dialogue starts when they press E on the target (all-narration scenes skip the walk). `OVERWORLD_SCENE_ROOMS` stages scenes in a room other than their background's (the recess and Boyd scenes play in the `hallway`). Same-room scenes skip the walk; a location change within the same room keeps the player where they stood (no return to the door), and a walk whose target is already within reach starts at once. A `prelude` in `OVERWORLD_WALKS` adds an earlier walk whose arrival calls `disrupt()`: the Titan 4 night opens as a routine walk to bed, then the TV goes to breaking news, the phone shakes and notifications stack before Sarah's call. Rooms with `liveCast: true` add newly speaking characters as sprites (`syncCast`). The office, your apartment (the Titan 4 news breaks there at 11:47 PM) and the Mall are `liveCast: false` because their speakers are often (at the apartment and the Mall, always) on the phone. Office walk targets vary by scene (desk, Sarah, couch) so the desk isn't the destination every time.
-
-**Walk-to choices:** scenes in `OVERWORLD_CHOICES` (the time-pressure fork, news break, Act 2 strategy and MindScale response, recess, and the Boyd approach) are decided by walking to a spot and pressing E instead of clicking a button; the choice objects and their flags are unchanged. `getChoiceTargets` falls back to buttons if any available choice is unmapped. After a walk-to choice, `skipWalkOnce` stops the next scene from asking for a second walk in the same room. The Boyd approach runs a countdown with chasing reporters, but a timer is **pressure only**: on expiry every option opens as buttons, so dexterity never locks out Common Ground (the puzzle alone gates it). `testOverworld` asserts every walk target and choice spot exists, every spawn/spot is open floor, and no timer carries a `timeout` outcome.
+**Staging:** `SceneManager.transitionToScene` asks `Stage.needsRestage(scene)`. A change of `location` string or staged room fades the canvas and rebuilds the room (`setScene`); so does a scene listed in `SCENE_MARKS` at a different mark, which keeps whoever is already on stage (the player crosses from Sarah to Boyd for the pitch). Otherwise the room stays up and `syncCast` adds newly speaking characters. `SCENE_ROOMS` stages scenes in a room other than their background's (the recess and Boyd scenes play in the `hallway`). Rooms with `liveCast: true` put each scene's speakers on stage; the office, your apartment and the Mall are `liveCast: false` because their speakers are on the phone (the office keeps Sarah). A room's `disruption.scene` opens calm and breaks a beat later, holding the dialogue for it: the Titan 4 night (11:47 PM, your apartment) turns the TV to breaking news, shakes the phone and stacks notifications before Sarah's call. `testStage` asserts every scene can open the stage with the player and cast on open floor.
 
 ## Story Flow
 
@@ -71,7 +69,7 @@ Five JS modules loaded via `<script>` tags (order matters):
 ### Flag-Driven Branching
 All story branches are controlled by boolean flags (40 in `initialFlags`). Flags are set via scene `setFlags` or choice `setFlags`. Key flags: `trustedElena`, `sharedWithPriya`, `seizedMoment`, `focusedAmendment7`, `coalitionAligned`, `alignedCivilRights`/`alignedDisability`/`alignedWatchdog`, `promisedAmaraLead`/`promisedDianeLead`/`choseAmaraLead`/`choseDianeLead`, `preparedTestimony`, `calledCommitteeMembers`, `confrontedMindScale`, `miracleVictory`, `championOnboard`/`championWhipping`, `hadCoffee`.
 
-**The climax and endings are decoupled from `trustedElena`.** `climax_choice_check` and `ending_check` key on `coalitionAligned`, `sharedWithPriya` and `seizedMoment` only — regression tests assert Elena's flags appear in neither. `trustedElena` still gates `elena_check` (the burn), `clueMarcusTie`, and conditional dialogue, but it no longer decides where the story lands. Both bar branches deliver Elena's lead (Amendment 7 is the real play; the monopoly frame on Boyd), because the markup and the whip-count recap quote it on every path; trusting her decides whether you act on it, not whether you hear it. Trusting her without leaking to the staffer routes `elena_check` through `elena_ally`, which sets `elenaRunsInterference`: in the Boyd chase she holds the reporters mid-hall (`hallway.interference`) and they never chase. It adds no vote swing and stays out of the climax and ending routers.
+**The climax and endings are decoupled from `trustedElena`.** `climax_choice_check` and `ending_check` key on `coalitionAligned`, `sharedWithPriya` and `seizedMoment` only — regression tests assert Elena's flags appear in neither. `trustedElena` still gates `elena_check` (the burn), `clueMarcusTie`, and conditional dialogue, but it no longer decides where the story lands. Both bar branches deliver Elena's lead (Amendment 7 is the real play; the monopoly frame on Boyd), because the markup and the whip-count recap quote it on every path; trusting her decides whether you act on it, not whether you hear it. Trusting her without leaking to the staffer routes `elena_check` through `elena_ally`, which sets `elenaRunsInterference`: at the recess she stands mid-hall with the press pool around her (`hallway.interference`), so you reach Boyd unobserved and he speaks off the record. Each Boyd outcome has lines gated on the flag (the flip stays quiet until the roll; noncommittal, he says where the reading is; on the monopoly frame, he says where he has heard it before); without it, a reporter tags along and Boyd stays guarded. The payoff is text only: no choice, vote swing, or climax or ending router reads the flag, and tests assert all of that.
 
 ### Conditional Dialogue (3 types)
 - `conditionalOnly: 'flagName'` — include line only if flag is true; prefix with `!` to negate
@@ -123,14 +121,14 @@ Standing guidance, easy to regress:
 
 Tests live in `js/tests.js` using a custom `TestRunner` class with `assert()`, `assertEqual()`, and `assertDeepEqual()`. Tests validate: location registry, speaker style mappings, routing rules, conditional dialogue processing, scene structure integrity, character payoffs, ending reachability, vote counting, and flag coverage. Tests operate on the `STORY` data directly — they don't require DOM interaction.
 
-**Running them under Node** (no browser): write a temporary harness in the repo root — not `/tmp` — that `vm`-evals `story.js`, `overworld.js`, then `tests.js` with `const`/`let` rewritten to `var`. `TestRunner` is a **singleton object** (`const TestRunner = {...}`), not a class: call its `test*` methods directly off the object, then read `TestRunner.passed`/`failed`/`results`. Filter the expected `SceneManager is not defined` throw from `testConditionalDialogue`, which is DOM-only. Delete the harness afterwards.
+**Running them under Node** (no browser): write a temporary harness in the repo root — not `/tmp` — that `vm`-evals `story.js`, `stage.js`, then `tests.js` with `const`/`let` rewritten to `var`. `TestRunner` is a **singleton object** (`const TestRunner = {...}`), not a class: call its `test*` methods directly off the object, then read `TestRunner.passed`/`failed`/`results`. Filter the expected `SceneManager is not defined` throw from `testConditionalDialogue`, which is DOM-only. Delete the harness afterwards.
 
 ## Adding Content
 
 - **New scenes:** Add to the `STORY` object in `story.js`. Each scene needs: `id`, `day`, `location` (from `LOCATIONS`), `background`, `dialogue` array, and either `nextScene`, `choices`, or `isRouter`+`routerId`.
 - **New speakers:** Add to `SPEAKER_STYLES` (direct mapping) or `SPEAKER_GROUPS` (group mapping) in story.js, and add corresponding CSS class in `css/style.css`.
-- **New locations:** Add to the `LOCATIONS` object in story.js; a new background also needs a room in `OVERWORLD_ROOMS` and an entry in `BACKGROUND_TO_ROOM`.
-- **New location-opening scenes:** add an `OVERWORLD_WALKS` entry if the fallback target (first on-stage speaker) is wrong.
+- **New locations:** Add to the `LOCATIONS` object in story.js; a new background also needs a room in `STAGE_ROOMS` and an entry in `BACKGROUND_TO_ROOM`.
+- **New location-opening scenes:** add a `SCENE_MARKS` entry if the fallback (beside the first on-stage speaker) puts the player in the wrong place.
 - **New routing rules:** Add conditions array to `ROUTING_RULES` in story.js.
 - **New flags:** Just use them in `setFlags` and reference in conditionals/routing. Update tests to cover new paths.
 
@@ -140,9 +138,9 @@ Tests live in `js/tests.js` using a custom `TestRunner` class with `assert()`, `
 - `setFlags` is a static object and cannot be conditional — use a router scene for conditional flag setting.
 - `conditionalOnly` filtering on *choices* happens in `SceneManager.onDialogueComplete()`, not in `DialogueEngine`.
 - Router scenes need **both** `isRouter: true` and a `routerId`.
-- Scene transitions carry a 500ms fade plus 300ms delays — auto-advance scripts must account for them. A location change also waits on the player walking to the target.
-- The overworld runs on `requestAnimationFrame`, which pauses in a background tab; to drive it from automation, call `game.overworld.update(1/60)` in a loop.
+- Scene transitions carry a 500ms fade plus 300ms delays (2s more for the Titan 4 beat) — auto-advance scripts must account for them.
+- The stage animates on `requestAnimationFrame`, which pauses in a background tab; nothing in the story waits on it.
 
 ## Save System
 
-Autosave: localStorage key `"capitol_save"` stores JSON `{ currentScene, flags, currentDay, location, timestamp }`, written after every scene load (the menu's Continue) and cleared on new game or reaching an ending. Manual saves: three slots in `"capitol_slots"` (an array of the same objects), from the Save / Load panel (Esc or the top-right button in game, Load Game on the menu); they survive endings and new games. Either kind resumes at the start of its scene via `Game.restoreGame`, which bumps `SceneManager.loadSeq` so the abandoned scene's pending timeouts bail. The open panel sets `overworld.paused`, freezing movement and the Boyd countdown.
+Autosave: localStorage key `"capitol_save"` stores JSON `{ currentScene, flags, currentDay, location, timestamp }`, written after every scene load (the menu's Continue) and cleared on new game or reaching an ending. Manual saves: three slots in `"capitol_slots"` (an array of the same objects), from the Save / Load panel (Esc or the top-right button in game, Load Game on the menu); they survive endings and new games. Either kind resumes at the start of its scene via `Game.restoreGame`, which bumps `SceneManager.loadSeq` so the abandoned scene's pending timeouts bail.

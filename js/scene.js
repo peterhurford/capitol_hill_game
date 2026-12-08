@@ -1,11 +1,9 @@
 // Scene Management - Handles scene transitions, backgrounds, and game state
 
 class SceneManager {
-    constructor(dialogueEngine, overworld = null) {
+    constructor(dialogueEngine, stage = null) {
         this.dialogue = dialogueEngine;
-        this.overworld = overworld;
-        this.currentLocation = null;  // a change of location (or staged room) sends the player into the overworld
-        this.skipWalkOnce = false;    // set by a walk-to choice: the player already walked to where the next scene happens
+        this.stage = stage;
         this.sceneBackground = document.getElementById('scene-background');
         this.locationIndicator = document.getElementById('location-indicator');
 
@@ -21,7 +19,6 @@ class SceneManager {
     initGame() {
         // Copy initial flags
         this.gameFlags = { ...STORY.initialFlags };
-        this.currentLocation = null;
     }
 
     // Load a scene by ID
@@ -92,25 +89,21 @@ class SceneManager {
                     }
                 }
                 return line;
-            });
+            })
+            // A textFn that returns null means no line on this path.
+            .filter(line => line.text != null);
 
         return { ...scene, dialogue: processedDialogue };
     }
 
     // Handle scene transition with fade
     transitionToScene(scene, seq = this.loadSeq) {
-        let walk = this.overworld &&
-            (scene.location !== this.currentLocation || this.overworld.roomFor(scene) !== this.overworld.roomKey);
-        if (walk && this.skipWalkOnce && this.overworld.roomFor(scene) === this.overworld.roomKey) {
-            walk = false;
-            this.currentLocation = scene.location;
-            this.overworld.setTimeOfDay(scene.location);
-        }
-        this.skipWalkOnce = false;
+        // The room fades and is rebuilt only when the staging changes; otherwise it stays up.
+        const restage = this.stage && this.stage.needsRestage(scene);
 
         // Fade out
         this.sceneBackground.style.opacity = '0';
-        if (walk) this.overworld.fadeOut();
+        if (restage) this.stage.fadeOut();
         this.locationIndicator.classList.remove('visible');
         this.dialogue.hideDialogueBox();
 
@@ -132,54 +125,25 @@ class SceneManager {
             // Fade in
             this.sceneBackground.style.opacity = '1';
 
-            const startDialogue = () => {
+            // A room with an opening beat (the Titan 4 news breaking) holds the dialogue for it.
+            let hold = 0;
+            if (restage) hold = this.stage.setScene(scene, this.gameFlags);
+            else if (this.stage) this.stage.syncCast(scene);
+
+            setTimeout(() => {
+                if (seq === this.loadSeq) this.locationIndicator.classList.add('visible');
+            }, 300);
+
+            setTimeout(() => {
+                if (seq !== this.loadSeq) return;
+
+                // Start dialogue
                 if (scene.dialogue && scene.dialogue.length > 0) {
                     this.dialogue.startDialogue(scene.dialogue, () => {
                         this.onDialogueComplete(scene);
                     });
                 }
-            };
-
-            // On entering a room, the scene's opening Narrator lines play first; then the player
-            // walks to the target, and pressing E starts the rest. All-narration scenes skip the walk.
-            const enterRoom = () => {
-                const lines = scene.dialogue || [];
-                let n = 0;
-                while (n < lines.length && lines[n].speaker === 'Narrator') n++;
-                const intro = lines.slice(0, n), rest = lines.slice(n);
-                const finish = () => this.onDialogueComplete(scene);
-                const walkThenTalk = () => {
-                    if (!rest.length) return finish();
-                    this.dialogue.hideDialogueBox();
-                    this.overworld.beginWalk(() => this.dialogue.startDialogue(rest, finish));
-                };
-                const playIntro = () => {
-                    if (intro.length) this.dialogue.startDialogue(intro, walkThenTalk);
-                    else walkThenTalk();
-                };
-                // A prelude walk comes first; arriving disrupts the room, then the opening lines play.
-                const prelude = this.overworld.plan.prelude;
-                if (prelude) {
-                    this.overworld.beginWalk(() => {
-                        this.overworld.disrupt();
-                        setTimeout(() => { if (seq === this.loadSeq) playIntro(); }, 1400);
-                    }, prelude);
-                } else playIntro();
-            };
-
-            if (walk) {
-                this.currentLocation = scene.location;
-                this.overworld.enterScene(scene.id, scene, this.gameFlags);
-            } else if (this.overworld) {
-                this.overworld.syncCast(scene);
-            }
-
-            setTimeout(() => {
-                if (seq !== this.loadSeq) return;
-                this.locationIndicator.classList.add('visible');
-                if (walk) enterRoom();
-                else startDialogue();
-            }, 300);
+            }, 300 + hold);
         }, this.transitionDuration);
     }
 
@@ -201,19 +165,9 @@ class SceneManager {
             return true;
         }) : [];
         if (availableChoices.length > 0) {
-            const pick = (choice) => {
-                this.skipWalkOnce = true;
+            this.dialogue.showChoices(availableChoices, (choice) => {
                 this.handleChoice(choice);
-            };
-            const walkable = this.overworld && this.overworld.startChoice(scene.id, availableChoices, pick,
-                (subset) => this.dialogue.showChoices(subset, pick));
-            if (walkable) {
-                this.dialogue.hideDialogueBox();
-            } else {
-                this.dialogue.showChoices(availableChoices, (choice) => {
-                    this.handleChoice(choice);
-                });
-            }
+            });
         } else if (scene.nextScene) {
             // Auto-advance to next scene after a brief pause
             const seq = this.loadSeq;

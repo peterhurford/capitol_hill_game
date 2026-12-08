@@ -54,7 +54,7 @@ const TestRunner = {
         this.testVoteCount();
         this.testBoydPuzzle();
         this.testChampionAndCoffee();
-        if (typeof getWalkPlan !== 'undefined') this.testOverworld();
+        if (typeof getStagePlan !== 'undefined') this.testStage();
 
         console.log(`\n${'='.repeat(50)}`);
         console.log(`Tests: ${this.passed} passed, ${this.failed} failed`);
@@ -197,6 +197,23 @@ const TestRunner = {
         // The payoff is the press, not a vote: it must stay out of the vote math and the ending routers
         this.assertEqual(getAmendment7Result({ elenaRunsInterference: true }).swings, getAmendment7Result({}).swings,
             'elenaRunsInterference adds no vote swing');
+        // Her payoff is in the text: the approach reads differently, and every Boyd outcome has
+        // lines heard only when she holds the press. No choice or scene flag hangs on it.
+        const gatedOn = (id, cond) => STORY.scenes[id].dialogue.filter(l => l.conditionalOnly === cond);
+        for (const id of ['whip_boyd_intro', 'whip_boyd_choice']) {
+            this.assert(gatedOn(id, 'elenaRunsInterference').length > 0, `${id} shows Elena holding the press`);
+            this.assert(gatedOn(id, '!elenaRunsInterference').length > 0, `${id} shows the press in the way without her`);
+        }
+        for (const id of ['boyd_flipped', 'boyd_noncommittal', 'boyd_backfire']) {
+            this.assert(gatedOn(id, 'elenaRunsInterference').some(l => l.speaker === 'Boyd' && !l.isAction),
+                `${id} has a Boyd line heard only with the press held`);
+        }
+        this.assert(gatedOn('boyd_skipped', 'elenaRunsInterference').length > 0, 'boyd_skipped notes the unused favor');
+        this.assert(gatedOn('climax_realignment', 'elenaRunsInterference').length > 0, 'Common Ground calls back to the cleared hallway');
+        for (const scene of Object.values(STORY.scenes)) {
+            this.assert(!(scene.choices || []).some(c => (c.conditionalOnly || '').includes('elenaRunsInterference')),
+                `${scene.id} offers the same choices with or without interference`);
+        }
         for (const id of ['climax_choice_check', 'ending_check']) {
             this.assert(!ROUTING_RULES[id].rules.some(r => r.condition.toString().includes('elenaRunsInterference')),
                 `${id} ignores elenaRunsInterference`);
@@ -344,6 +361,12 @@ const TestRunner = {
             'Spoke up text',
             'conditionalText: shows alternate when flag is true'
         );
+
+        // A textFn that returns null drops its line instead of showing an empty one
+        mockManager.gameFlags = {};
+        processed = mockManager.processConditionalDialogue(STORY.scenes.coalition_formed);
+        this.assert(processed.dialogue.every(l => typeof l.text === 'string' && l.text.length > 0),
+            'textFn: a null result drops the line (coalition_formed with no frame chosen)');
 
         // Test conditionalOnly filtering
         const sceneWithConditionalOnly = {
@@ -1593,74 +1616,84 @@ const TestRunner = {
         }
     },
 
-    // Overworld: every scene that can open a location yields a walk target the player can reach
-    testOverworld() {
-        console.log('\n--- Overworld Tests ---');
+    // Stage: every scene can be staged, with the player and cast standing on open floor
+    testStage() {
+        console.log('\n--- Stage Tests ---');
 
         for (const loc of Object.values(LOCATIONS)) {
-            this.assert(BACKGROUND_TO_ROOM[loc.background] !== undefined, `overworld room exists for ${loc.background}`);
+            this.assert(BACKGROUND_TO_ROOM[loc.background] !== undefined, `stage room exists for ${loc.background}`);
         }
-        for (const id of Object.keys(OVERWORLD_WALKS)) {
-            this.assert(STORY.scenes[id] !== undefined, `overworld walk ${id} names a real scene`);
+        for (const id of Object.keys(SCENE_MARKS).concat(Object.keys(SCENE_ROOMS))) {
+            this.assert(STORY.scenes[id] !== undefined, `staging for ${id} names a real scene`);
         }
 
-        const overlaps = (x, y, r) => x + 0.28 > r.x && x - 0.28 < r.x + r.w && y + 0.2 > r.y && y - 0.2 < r.y + r.h;
-        for (const [key, room] of Object.entries(OVERWORLD_ROOMS)) {
-            const solid = room.furniture.filter(f => f.solid !== false);
-            const [sx, sy] = room.spawn;
-            this.assert(!solid.some(f => overlaps(sx, sy, f)), `${key} spawn is not inside furniture`);
+        for (const [key, room] of Object.entries(STAGE_ROOMS)) {
+            const marks = room.furniture.filter(f => f.mark);
+            this.assert(marks.length > 0, `${key} has a furniture mark to fall back on`);
+            for (const f of marks) {
+                this.assert(f.id && isOpenFloor(room, f.mark[0], f.mark[1]), `${key} mark at ${f.id} is open floor`);
+            }
             for (const [name, [x, y]] of Object.entries(room.spots)) {
-                this.assert(x > 0.5 && x < OVERWORLD_W - 0.5 && y > 1 && y < OVERWORLD_H - 0.5 && !solid.some(f => overlaps(x, y, f)),
-                    `${key} spot for ${name} is open floor`);
+                this.assert(isOpenFloor(room, x, y), `${key} spot for ${name} is open floor`);
+            }
+            for (const [x, y] of room.freeSpots) {
+                this.assert(isOpenFloor(room, x, y), `${key} free spot at ${x},${y} is open floor`);
             }
         }
 
+        // Every scene can open the stage (a save resumes at any of them), with or without Elena in the hall
+        const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) >= 0.9;
         for (const [id, scene] of Object.entries(STORY.scenes)) {
             if (scene.isRouter) continue;
-            const plan = getWalkPlan(id, scene);
-            const room = OVERWORLD_ROOMS[plan.roomKey];
-            const reachable = plan.target.type === 'obj'
-                ? room.furniture.some(f => f.id === plan.target.id)
-                : plan.cast.includes(plan.target.id) &&
-                  (room.spots[plan.target.id] !== undefined || room.freeSpots.length > 0);
-            this.assert(reachable, `${id} walk target ${plan.target.id} exists in ${plan.roomKey}`);
-        }
-
-        // Walk-to choices: every option resolves in its scene's room and every choice is reachable
-        for (const [id, cfg] of Object.entries(OVERWORLD_CHOICES)) {
-            const scene = STORY.scenes[id];
-            this.assert(scene && scene.choices, `walk-to choice ${id} is a choice scene`);
-            const targets = getChoiceTargets(id, scene.choices.filter(c => !c.conditionalOnly));
-            this.assert(targets !== null, `${id} maps every unconditional choice to a spot`);
-            const room = OVERWORLD_ROOMS[getRoomKey(scene)];
-            const cast = getWalkPlan(id, scene).cast.concat(room.defaultCast);
-            for (const t of targets || []) {
-                const exists = t.type === 'obj' ? room.furniture.some(f => f.id === t.id) : cast.includes(t.id) && room.spots[t.id];
-                this.assert(exists, `${id} option ${t.type}:${t.id} exists in ${getRoomKey(scene)}`);
+            for (const flags of [{}, { elenaRunsInterference: true }]) {
+                const plan = getStagePlan(id, scene, flags);
+                const room = STAGE_ROOMS[plan.roomKey];
+                const spots = placeCast(room, plan.cast);
+                const [x, y] = plan.player;
+                const tag = flags.elenaRunsInterference ? `${id} (interference)` : id;
+                this.assert(isOpenFloor(room, x, y), `${tag} puts the player on open floor in ${plan.roomKey}`);
+                this.assert(Object.values(spots).every(pos => apart(pos, plan.player)), `${tag} player stands clear of the cast`);
+                if (!plan.mark.startsWith('obj:')) {
+                    this.assert(spots[plan.mark] !== undefined, `${tag} mark ${plan.mark} is on stage`);
+                }
             }
-            // A timer must never route anywhere on its own: Common Ground stays gated on the puzzle alone
-            if (cfg.timer) this.assert(!('timeout' in cfg.timer), `${id} timer has no timeout outcome`);
         }
+
+        // A cast that grows mid-location never moves whoever is already standing
+        const capitol = STAGE_ROOMS.capitol;
+        const before = placeCast(capitol, [...capitol.defaultCast, 'Webb']);
+        const after = placeCast(capitol, [...capitol.defaultCast, 'Webb', 'Amara', 'Lobbyist']);
+        this.assert(Object.keys(before).every(n => before[n] === after[n]), 'placeCast keeps earlier positions when the cast grows');
+
+        // The recess plays in the hallway: beside Sarah for the decision, beside Boyd for the pitch
         this.assertEqual(getRoomKey(STORY.scenes.whip_boyd_choice), 'hallway', 'whip_boyd_choice is staged in the hallway');
+        this.assertEqual(STORY.scenes.whip_boyd_choice.choices.length, 3, 'the Boyd approach offers all three options as buttons');
+        const pitch = getStagePlan('boyd_flipped', STORY.scenes.boyd_flipped, {}, getStagePlan('whip_boyd_choice', STORY.scenes.whip_boyd_choice).cast);
+        this.assertEqual(pitch.mark, 'Boyd', 'the Boyd pitch stands the player beside Boyd');
+        this.assert(pitch.cast.includes('Sarah'), 'Sarah stays on stage when the player crosses to Boyd');
 
-        // Elena's interference: she and the pinned reporters stand on open floor, one spot per reporter
-        const hall = OVERWORLD_ROOMS.hallway, hallSolid = hall.furniture.filter(f => f.solid !== false);
-        this.assertEqual(hall.interference.reporters.length, hall.reporters.length, 'every reporter has a pinned spot');
-        this.assert(hall.spots[hall.interference.npc] !== undefined, 'the interfering NPC has a hallway spot');
-        for (const [x, y] of hall.interference.reporters) {
-            this.assert(!hallSolid.some(f => overlaps(x, y, f)), `pinned reporter at ${x},${y} is open floor`);
+        // Elena's interference is staging only: she and the press pool stand together on open floor
+        const hall = STAGE_ROOMS.hallway;
+        this.assertEqual(hall.interference.reporters.length, hall.reporters.length, 'every reporter has a spot beside Elena');
+        for (const [x, y] of hall.reporters.concat(hall.interference.reporters)) {
+            this.assert(isOpenFloor(hall, x, y), `reporter at ${x},${y} is open floor`);
         }
-        this.assert(OVERWORLD_CHOICES.whip_boyd_choice.interferenceText, 'the Boyd chase says Elena has the press');
+        const held = getStagePlan('whip_boyd_choice', STORY.scenes.whip_boyd_choice, { elenaRunsInterference: true });
+        this.assert(held.interference && held.cast.includes('Elena'), 'with interference, Elena is in the hallway');
+        this.assert(!getStagePlan('whip_boyd_choice', STORY.scenes.whip_boyd_choice).cast.includes('Elena'), 'without it, she is not');
 
-        // Titan 4: a prelude walk to bed, then disrupt() before the walk to the phone
-        const newsPlan = getWalkPlan('news_break', STORY.scenes.news_break);
+        // Titan 4: the apartment opens calm and the news breaks a beat later, in that scene only
+        const newsPlan = getStagePlan('news_break', STORY.scenes.news_break);
         this.assertEqual(newsPlan.roomKey, 'apartment', 'news_break plays in the apartment');
-        this.assertDeepEqual(newsPlan.prelude && newsPlan.prelude.target, { type: 'obj', id: 'bed' }, 'news_break opens with a walk to bed');
-        this.assert(OVERWORLD_ROOMS.apartment.disruption.notes.length > 0, 'the apartment has notifications for the disruption');
+        this.assert(newsPlan.disrupt, 'news_break disrupts the apartment');
+        this.assert(STAGE_ROOMS.apartment.disruption.notes.length > 0, 'the apartment has notifications for the disruption');
+        const disrupting = Object.entries(STORY.scenes).filter(([id, s]) => !s.isRouter && getStagePlan(id, s).disrupt).map(([id]) => id);
+        this.assertDeepEqual(disrupting, ['news_break'], 'no other scene disrupts its room');
 
-        this.assertDeepEqual(getWalkPlan('intro', STORY.scenes.intro).target, { type: 'obj', id: 'desk' }, 'intro walk ends at your desk');
-        this.assertDeepEqual(getWalkPlan('climax', STORY.scenes.climax).cast, [], 'nobody stands at the Mall (all phone calls)');
-        this.assertEqual(getWalkPlan('the_filibuster', STORY.scenes.the_filibuster).roomKey, 'bar', 'the_filibuster walks the bar');
+        this.assertDeepEqual(getStagePlan('intro', STORY.scenes.intro).player, STAGE_ROOMS.office.furniture.find(f => f.id === 'desk').mark, 'intro stands the player at their desk');
+        this.assertDeepEqual(getStagePlan('climax', STORY.scenes.climax).cast, [], 'nobody stands at the Mall (all phone calls)');
+        this.assertDeepEqual(getStagePlan('champion_intro', STORY.scenes.champion_intro).cast, ['Sarah'], 'phone callers stay off the office stage');
+        this.assertEqual(getStagePlan('the_filibuster', STORY.scenes.the_filibuster).roomKey, 'bar', 'the_filibuster plays in the bar');
     }
 };
 

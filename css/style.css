@@ -284,8 +284,8 @@ body {
     );
 }
 
-/* Overworld - top-down walkable room drawn over the scene background */
-#overworld-canvas {
+/* Stage - the top-down room each scene plays in, drawn over the scene background */
+#stage-canvas {
     position: absolute;
     top: 0;
     left: 0;
@@ -296,98 +296,7 @@ body {
     image-rendering: pixelated;
 }
 
-#overworld-canvas.visible {
-    opacity: 1;
-}
-
-#objective {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    max-width: 380px;
-    padding: 0.5rem 1rem;
-    background: rgba(0, 0, 0, 0.7);
-    border-right: 3px solid var(--accent-color);
-    font-size: 0.85rem;
-    text-align: right;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    opacity: 0;
-    transition: opacity 0.5s ease;
-}
-
-#objective.visible {
-    opacity: 1;
-}
-
-#controls-hint {
-    position: absolute;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 0.35rem 0.9rem;
-    background: rgba(0, 0, 0, 0.6);
-    border-radius: 3px;
-    font-size: 0.7rem;
-    letter-spacing: 0.08rem;
-    color: var(--text-dim);
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    opacity: 0;
-    transition: opacity 0.5s ease;
-    pointer-events: none;
-}
-
-#controls-hint.visible {
-    opacity: 1;
-}
-
-#timer {
-    position: absolute;
-    top: 70px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 0.3rem 1.1rem;
-    background: rgba(0, 0, 0, 0.75);
-    border: 2px solid var(--accent-color);
-    border-radius: 4px;
-    font-family: 'Courier New', monospace;
-    font-size: 1.6rem;
-    font-weight: 700;
-    color: #f5f5f0;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-}
-
-#timer.visible {
-    opacity: 1;
-}
-
-#timer.urgent {
-    color: var(--accent-color);
-    animation: pulse 0.6s ease-in-out infinite alternate;
-}
-
-#toast {
-    position: absolute;
-    bottom: 70px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 90%;
-    max-width: 640px;
-    padding: 0.9rem 1.3rem;
-    background: var(--dialogue-bg);
-    border: 1px solid rgba(233, 69, 96, 0.3);
-    border-radius: 4px;
-    font-style: italic;
-    color: #c8c8bc;
-    font-size: 0.95rem;
-    line-height: 1.6;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-}
-
-#toast.visible {
+#stage-canvas.visible {
     opacity: 1;
 }
 
@@ -898,10 +807,6 @@ body {
 #menu-toggle:hover {
     color: var(--text-color);
     border-color: var(--accent-color);
-}
-
-#objective {
-    top: 64px;
 }
 
 #save-menu {

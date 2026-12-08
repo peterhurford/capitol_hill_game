@@ -287,7 +287,7 @@ const STORY = {
         sharedWithPriya: false,
         trustedStaffer: false,
         elenaBurned: false,
-        elenaRunsInterference: false,  // trusted Elena, never leaked her: she keeps the press off you during the Boyd chase
+        elenaRunsInterference: false,  // trusted Elena, never leaked her: she holds the press pool at the recess, so Boyd talks to you unobserved
         coalitionAligned: false,
         seizedMoment: false,
         foundEvidence: false,
@@ -3403,6 +3403,12 @@ const STORY = {
                     conditionalOnly: 'elenaRunsInterference'
                 },
                 {
+                    speaker: 'Narrator',
+                    text: 'Down the hall, the press pool has spread out between you and the window.',
+                    portrait: null,
+                    conditionalOnly: '!elenaRunsInterference'
+                },
+                {
                     speaker: 'Sarah',
                     text: 'Ninety seconds. Your call.',
                     portrait: null
@@ -3415,6 +3421,18 @@ const STORY = {
             id: 'whip_boyd_choice',
             ...LOCATIONS.capitol,
             dialogue: [
+                {
+                    speaker: 'Narrator',
+                    text: 'The press pool has its back to you, three recorders pointed at Elena. Nobody sees you cross the hall.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
+                    speaker: 'Narrator',
+                    text: 'A reporter falls in step with you at the second column. "Thirty seconds on Titan 4?" You hand him a card and keep walking. Boyd has looked up, seen the press badge at your shoulder, and looked back down.',
+                    portrait: null,
+                    conditionalOnly: '!elenaRunsInterference'
+                },
                 {
                     speaker: 'Narrator',
                     text: 'Boyd is by the window, scrolling his phone, jacket off. You have one opening line.',
@@ -3494,6 +3512,19 @@ const STORY = {
                     portrait: null
                 },
                 {
+                    speaker: 'Boyd',
+                    text: 'He glances down the hall. The press pool still has its back to him.',
+                    portrait: null,
+                    isAction: true,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
+                    speaker: 'Boyd',
+                    text: 'Nobody saw this, so nobody whips me before the roll. Keep it that way.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
                     speaker: 'Narrator',
                     text: 'He walks back in without another word. Sarah catches up to you. "That\'s a no on 7. Good." She\'s already moving on to the count.',
                     portrait: null
@@ -3527,6 +3558,19 @@ const STORY = {
                     speaker: 'Boyd',
                     text: 'You\'re not wrong. But everybody who corners me in a hallway has a "national security" angle. Come back when you\'ve done the reading.',
                     portrait: null
+                },
+                {
+                    speaker: 'Boyd',
+                    text: 'He checks the hall. The press pool has its back to him.',
+                    portrait: null,
+                    isAction: true,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
+                    speaker: 'Boyd',
+                    text: 'Nobody\'s writing this down, so here\'s the reading list. My votes are public. So is my FEC report. People who bring me both get more than ninety seconds.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
                 },
                 {
                     speaker: 'Narrator',
@@ -3566,6 +3610,19 @@ const STORY = {
                 },
                 {
                     speaker: 'Boyd',
+                    text: 'He looks past you, down the hall, to where Elena has the press pool.',
+                    portrait: null,
+                    isAction: true,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
+                    speaker: 'Boyd',
+                    text: 'MindScale has been walking that line around my office since March. Now it\'s coming out of your mouth.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
+                },
+                {
+                    speaker: 'Boyd',
                     text: 'I don\'t take dictation from advocates carrying water for a lab. We\'re done here.',
                     portrait: null
                 },
@@ -3592,6 +3649,12 @@ const STORY = {
                     text: 'Later you\'ll wonder whether Marcus—MindScale\'s man—steered you off the one vote that could have changed everything. You took the word of a paid operative over your own homework.',
                     portrait: null,
                     conditionalOnly: 'clueMarcusTie'
+                },
+                {
+                    speaker: 'Narrator',
+                    text: 'Down the hall, Elena holds the press pool for an approach that never comes.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
                 },
                 {
                     speaker: 'Narrator',
@@ -3715,6 +3778,12 @@ const STORY = {
                     speaker: 'Narrator',
                     text: 'Across the room, Elena isn\'t looking at you. The frame she handed you would have closed the door on Boyd—and you think she knows you figured that out.',
                     portrait: null
+                },
+                {
+                    speaker: 'Narrator',
+                    text: 'She is also the reason nobody saw you cross that hallway.',
+                    portrait: null,
+                    conditionalOnly: 'elenaRunsInterference'
                 },
                 {
                     speaker: 'Narrator',
